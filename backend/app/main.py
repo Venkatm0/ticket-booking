@@ -1,13 +1,17 @@
+import threading
+
 import jwt
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 
 app = FastAPI()
 
 users = {}
 events = {}
+bookings = {}
+lock = threading.Lock()
 SECRET_KEY = "dev-secret-change-me"
 password_hash = PasswordHash.recommended()
 bearer = HTTPBearer(auto_error=False)
@@ -26,6 +30,9 @@ class EventRequest(BaseModel):
     venue: str
     price_paise: int = Field(ge=0)
     seats_available: int = Field(ge=0)
+
+class BookingRequest(BaseModel):
+    tickets: StrictInt = Field(ge=1)
 
 def create_admin(email: str, password: str):
     users[email] = {"name": "Admin", "password_hash": password_hash.hash(password), "role": "admin"}
@@ -71,3 +78,41 @@ def create_event(data: EventRequest, admin=Depends(admin_only)):
 @app.get("/api/events")
 def list_events(user=Depends(current_user)):
     return list(events.values())
+
+@app.post("/api/events/{event_id}/book", status_code=201)
+def book_event(event_id: int, data: BookingRequest, user=Depends(current_user)):
+    with lock:
+        event = events.get(event_id)
+        if event is None:
+            raise HTTPException(status_code=404, detail="Event not found")
+        if event["seats_available"] < data.tickets:
+            raise HTTPException(status_code=409, detail="Not enough seats")
+        event["seats_available"] -= data.tickets
+        booking_id = len(bookings) + 1
+        bookings[booking_id] = {
+            "id": booking_id,
+            "user_email": user["email"],
+            "event_id": event_id,
+            "tickets": data.tickets,
+            "total_paise": event["price_paise"] * data.tickets,
+            "status": "confirmed",
+        }
+        return bookings[booking_id]
+
+@app.get("/api/bookings/me")
+def my_bookings(user=Depends(current_user)):
+    return [b for b in bookings.values() if b["user_email"] == user["email"]]
+
+@app.post("/api/bookings/{booking_id}/cancel")
+def cancel_booking(booking_id: int, user=Depends(current_user)):
+    with lock:
+        booking = bookings.get(booking_id)
+        if booking is None:
+            raise HTTPException(status_code=404, detail="Booking not found")
+        if booking["user_email"] != user["email"]:
+            raise HTTPException(status_code=403, detail="Not your booking")
+        if booking["status"] != "confirmed":
+            raise HTTPException(status_code=409, detail="Already cancelled")
+        booking["status"] = "cancelled"
+        events[booking["event_id"]]["seats_available"] += booking["tickets"]
+        return booking
