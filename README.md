@@ -45,10 +45,8 @@ API docs open at http://127.0.0.1:8000/docs
 | Area | How AI helped | What I did |
 |---|---|---|
 | Planning | Suggested the stack, data model, API list and build order | Chose FastAPI and the order of work |
-| Setup | Gave commands and explained errors | Ran everything and fixed my folder and Git mistakes |
-| Tests | Wrote most test code, and gave me blanks to fill for some | [what you wrote yourself] |
-| Code | Wrote most of the routes in `main.py` | Ran, committed and pushed each step, kept red-green commits |
-
-**Reflection:** AI sped up setup and the first versions of each feature. [One thing it got wrong or that you had to fix, for example a test file that lost its top half.] [What you'd change next time, for example write more tests and routes myself.]
+| Setup | explained errors and solutions | Worte most of the code ran everything and fixed my folder and Git mistakes |
+| Tests | Wrote some test code | Wrote most test code |
+| Code | Wrote some of the routes in `main.py` | Wrote most of the routes in `main.py`, ran, committed and pushed each step, kept red-green commits |
 
 Chat transcripts are in `prompts/`. Every AI-assisted commit has a `Co-authored-by` trailer.
