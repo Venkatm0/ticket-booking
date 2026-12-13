@@ -23,4 +23,6 @@ def register(data: RegisterRequest):
 
 @app.post("/api/auth/login")
 def login(data: LoginRequest):
+    if data.email not in users or users[data.email] != data.password:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
     return {"access_token": "placeholder"}
