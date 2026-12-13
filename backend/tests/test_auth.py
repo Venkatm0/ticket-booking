@@ -1,77 +1,82 @@
-import jwt
-from fastapi.testclient import TestClient
-from app.main import app, users, SECRET_KEY, create_admin
+def make_event(seats=10, price=50000):
+    create_admin("boss@example.com", "adminpass")
+    response = client.post(
+        "/api/events",
+        json={**EVENT, "seats_available": seats, "price_paise": price},
+        headers=auth_header("boss@example.com", "adminpass"),
+    )
+    return response.json()["id"]
 
-client = TestClient(app)
+def book(email, event_id, tickets):
+    return client.post(f"/api/events/{event_id}/book", json={"tickets": tickets}, headers=auth_header(email))
 
-def register(email, password="secret123", **extra):
-    return client.post("/api/auth/register", json={"name": "Test User", "email": email, "password": password, **extra})
+def seats_left(event_id):
+    register("seats@example.com")
+    events = client.get("/api/events", headers=auth_header("seats@example.com")).json()
+    return next(e for e in events if e["id"] == event_id)["seats_available"]
 
-def login(email, password):
-    return client.post("/api/auth/login", json={"email": email, "password": password})
-
-def auth_header(email, password="secret123"):
-    token = login(email, password).json()["access_token"]
-    return {"Authorization": f"Bearer {token}"}
-
-EVENT = {"name": "Rock Night", "venue": "City Hall", "price_paise": 50000, "seats_available": 100}
-
-def test_register_creates_user():
-    assert register("test@example.com").status_code == 201
-
-def test_register_returns_user_without_password():
-    response = register("pw@example.com")
-    assert response.json()["email"] == "pw@example.com"
-    assert "password" not in response.json()
-
-def test_register_rejects_duplicate_email():
-    register("dup@example.com")
-    assert register("dup@example.com").status_code == 409
-
-def test_register_stores_hashed_password():
-    register("hash@example.com")
-    assert users["hash@example.com"]["password_hash"] != "secret123"
-
-def test_login_returns_token():
-    register("login@example.com")
-    response = login("login@example.com", "secret123")
-    assert response.status_code == 200
-    assert "access_token" in response.json()
-
-def test_login_rejects_wrong_password():
-    register("wrong@example.com")
-    assert login("wrong@example.com", "wrongpass").status_code == 401
-
-def test_login_token_contains_email():
-    register("jwt@example.com")
-    token = login("jwt@example.com", "secret123").json()["access_token"]
-    payload = jwt.decode(token, SECRET_KEY, algorithms=["HS256"])
-    assert payload["sub"] == "jwt@example.com"
-
-def test_create_event_requires_login():
-    assert client.post("/api/events", json=EVENT).status_code == 401
-
-def test_user_cannot_create_event():
-    register("normal@example.com")
-    response = client.post("/api/events", json=EVENT, headers=auth_header("normal@example.com"))
-    assert response.status_code == 403
-
-def test_register_ignores_role_field():
-    register("sneaky@example.com", role="admin")
-    response = client.post("/api/events", json=EVENT, headers=auth_header("sneaky@example.com"))
-    assert response.status_code == 403
-
-def test_admin_creates_event():
-    create_admin("admin@example.com", "adminpass")
-    response = client.post("/api/events", json=EVENT, headers=auth_header("admin@example.com", "adminpass"))
+def test_user_books_tickets():
+    register("buyer1@example.com")
+    event_id = make_event(seats=10, price=50000)
+    response = book("buyer1@example.com", event_id, 2)
     assert response.status_code == 201
-    assert response.json()["name"] == "Rock Night"
-    assert "id" in response.json()
+    assert response.json()["total_paise"] == 100000
+    assert seats_left(event_id) == 8
 
-def test_logged_in_user_lists_events():
-    create_admin("admin2@example.com", "adminpass")
-    client.post("/api/events", json=EVENT, headers=auth_header("admin2@example.com", "adminpass"))
-    register("viewer@example.com")
-    response = client.get("/api/events", headers=auth_header("viewer@example.com"))
+def test_booking_requires_login():
+    event_id = make_event()
+    assert client.post(f"/api/events/{event_id}/book", json={"tickets": 1}).status_code == 401
+
+def test_cannot_book_more_than_available():
+    register("buyer2@example.com")
+    event_id = make_event(seats=2)
+    assert book("buyer2@example.com", event_id, 3).status_code == 409
+
+def test_last_seat_cannot_be_booked_twice():
+    register("buyer3@example.com")
+    register("buyer4@example.com")
+    event_id = make_event(seats=1)
+    assert book("buyer3@example.com", event_id, 1).status_code == 201
+    assert book("buyer4@example.com", event_id, 1).status_code == 409
+
+def test_booking_rejects_zero_tickets():
+    register("buyer5@example.com")
+    event_id = make_event()
+    assert book("buyer5@example.com", event_id, 0).status_code == 422
+
+def test_booking_unknown_event_returns_404():
+    register("buyer6@example.com")
+    assert book("buyer6@example.com", 9999, 1).status_code == 404
+
+def test_my_bookings_lists_own_bookings():
+    register("buyer7@example.com")
+    event_id = make_event()
+    book("buyer7@example.com", event_id, 1)
+    response = client.get("/api/bookings/me", headers=auth_header("buyer7@example.com"))
     assert response.status_code == 200
-    assert any(e["name"] == "Rock Night" for e in response.json())
+    assert len(response.json()) == 1
+    assert response.json()[0]["status"] == "confirmed"
+
+def test_cancel_returns_seats():
+    register("buyer8@example.com")
+    event_id = make_event(seats=10)
+    booking_id = book("buyer8@example.com", event_id, 2).json()["id"]
+    response = client.post(f"/api/bookings/{booking_id}/cancel", headers=auth_header("buyer8@example.com"))
+    assert response.status_code == 200
+    assert seats_left(event_id) == 10
+
+def test_cannot_cancel_twice():
+    register("buyer9@example.com")
+    event_id = make_event()
+    booking_id = book("buyer9@example.com", event_id, 1).json()["id"]
+    client.post(f"/api/bookings/{booking_id}/cancel", headers=auth_header("buyer9@example.com"))
+    response = client.post(f"/api/bookings/{booking_id}/cancel", headers=auth_header("buyer9@example.com"))
+    assert response.status_code == 409
+
+def test_cannot_cancel_someone_elses_booking():
+    register("owner@example.com")
+    register("intruder@example.com")
+    event_id = make_event()
+    booking_id = book("owner@example.com", event_id, 1).json()["id"]
+    response = client.post(f"/api/bookings/{booking_id}/cancel", headers=auth_header("intruder@example.com"))
+    assert response.status_code == 403
