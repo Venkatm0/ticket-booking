@@ -24,3 +24,10 @@ def test_login_returns_token():
     response = client.post("/api/auth/login", json={"email": user["email"], "password": user["password"]})
     assert response.status_code == 200
     assert "access_token" in response.json()
+
+def test_login_rejects_wrong_password():
+    client = TestClient(app)
+    user = {"name": "Wrong Pw", "email": "wrong@example.com", "password": "secret123"}
+    client.post("/api/auth/register", json=user)
+    response = client.post("/api/auth/login", json={"email": user["email"], "password": "wrongpass"})
+    assert response.status_code == 401
