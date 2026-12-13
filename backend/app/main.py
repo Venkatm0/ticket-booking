@@ -1,3 +1,4 @@
+import jwt
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from pwdlib import PasswordHash
@@ -5,6 +6,7 @@ from pwdlib import PasswordHash
 app = FastAPI()
 
 users = {}
+SECRET_KEY = "dev-secret-change-me"
 password_hash = PasswordHash.recommended()
 
 class RegisterRequest(BaseModel):
@@ -27,4 +29,5 @@ def register(data: RegisterRequest):
 def login(data: LoginRequest):
     if data.email not in users or not password_hash.verify(data.password, users[data.email]):
         raise HTTPException(status_code=401, detail="Invalid credentials")
-    return {"access_token": "placeholder"}
+    token = jwt.encode({"sub": data.email}, SECRET_KEY, algorithm="HS256")
+    return {"access_token": token}

@@ -1,39 +1,43 @@
+import jwt
 from fastapi.testclient import TestClient
-from app.main import app
+from app.main import app, users, SECRET_KEY
+
+client = TestClient(app)
+
+def register(email, password="secret123"):
+    return client.post("/api/auth/register", json={"name": "Test User", "email": email, "password": password})
+
+def login(email, password):
+    return client.post("/api/auth/login", json={"email": email, "password": password})
 
 def test_register_creates_user():
-    response = TestClient(app).post("/api/auth/register", json={"name": "Test User", "email": "test@example.com", "password": "secret123"})
-    assert response.status_code == 201
+    assert register("test@example.com").status_code == 201
 
 def test_register_returns_user_without_password():
-    response = TestClient(app).post("/api/auth/register", json={"name": "Pw User", "email": "pw@example.com", "password": "secret123"})
+    response = register("pw@example.com")
     assert response.json()["email"] == "pw@example.com"
     assert "password" not in response.json()
 
 def test_register_rejects_duplicate_email():
-    user = {"name": "Dup User", "email": "dup@example.com", "password": "secret123"}
-    client = TestClient(app)
-    client.post("/api/auth/register", json=user)
-    response = client.post("/api/auth/register", json=user)
-    assert response.status_code == 409
+    register("dup@example.com")
+    assert register("dup@example.com").status_code == 409
+
+def test_register_stores_hashed_password():
+    register("hash@example.com")
+    assert users["hash@example.com"] != "secret123"
 
 def test_login_returns_token():
-    client = TestClient(app)
-    user = {"name": "Login User", "email": "login@example.com", "password": "secret123"}
-    client.post("/api/auth/register", json=user)
-    response = client.post("/api/auth/login", json={"email": user["email"], "password": user["password"]})
+    register("login@example.com")
+    response = login("login@example.com", "secret123")
     assert response.status_code == 200
     assert "access_token" in response.json()
 
 def test_login_rejects_wrong_password():
-    client = TestClient(app)
-    user = {"name": "Wrong Pw", "email": "wrong@example.com", "password": "secret123"}
-    client.post("/api/auth/register", json=user)
-    response = client.post("/api/auth/login", json={"email": user["email"], "password": "wrongpass"})
-    assert response.status_code == 401
+    register("wrong@example.com")
+    assert login("wrong@example.com", "wrongpass").status_code == 401
 
-def test_register_stores_hashed_password():
-    user = {"name": "Hash User", "email": "hash@example.com", "password": "secret123"}
-    response = TestClient(app).post("/api/auth/register", json=user)
-    assert response.status_code == 201
-    assert "password" not in response.json()
+def test_login_token_contains_email():
+    register("jwt@example.com")
+    token = login("jwt@example.com", "secret123").json()["access_token"]
+    payload = jwt.decode(token, SECRET_KEY, algorithms=["HS256"])
+    assert payload["sub"] == "jwt@example.com"
