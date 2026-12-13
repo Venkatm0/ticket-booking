@@ -3,16 +3,24 @@ from pydantic import BaseModel
 
 app = FastAPI()
 
-registered_emails = []
+users = {}
 
 class RegisterRequest(BaseModel):
     name: str
     email: str
     password: str
 
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
 @app.post("/api/auth/register", status_code=201)
 def register(data: RegisterRequest):
-    if data.email in registered_emails:
+    if data.email in users:
         raise HTTPException(status_code=409, detail="Email already registered")
-    registered_emails.append(data.email)
+    users[data.email] = data.password
     return {"email": data.email}
+
+@app.post("/api/auth/login")
+def login(data: LoginRequest):
+    return {"access_token": "placeholder"}
