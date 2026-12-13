@@ -1,13 +1,13 @@
 import threading
+from contextlib import asynccontextmanager
 from typing import Optional
 
 import jwt
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
 from pydantic import BaseModel, Field, StrictInt
-
-app = FastAPI()
 
 users = {}
 events = {}
@@ -16,6 +16,33 @@ lock = threading.Lock()
 SECRET_KEY = "dev-secret-change-me"
 password_hash = PasswordHash.recommended()
 bearer = HTTPBearer(auto_error=False)
+
+def create_admin(email: str, password: str):
+    users[email] = {"name": "Admin", "password_hash": password_hash.hash(password), "role": "admin"}
+
+def seed_demo_data():
+    create_admin("admin@example.com", "admin123")
+    demo = [
+        ("Rock Night", "City Hall", 50000, 100),
+        ("Jazz Evening", "Blue Room", 30000, 40),
+        ("Comedy Show", "Town Theatre", 20000, 5),
+    ]
+    for name, venue, price, seats in demo:
+        event_id = max(events, default=0) + 1
+        events[event_id] = {"id": event_id, "name": name, "venue": venue, "price_paise": price, "seats_available": seats}
+
+@asynccontextmanager
+async def lifespan(app):
+    seed_demo_data()
+    yield
+
+app = FastAPI(lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 class RegisterRequest(BaseModel):
     name: str
@@ -37,9 +64,6 @@ class BookingRequest(BaseModel):
 
 class SeatsRequest(BaseModel):
     seats: StrictInt = Field(ge=1)
-
-def create_admin(email: str, password: str):
-    users[email] = {"name": "Admin", "password_hash": password_hash.hash(password), "role": "admin"}
 
 def current_user(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
     if credentials is None:
