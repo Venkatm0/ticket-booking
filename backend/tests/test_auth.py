@@ -129,6 +129,15 @@ def test_login_token_contains_email():
     assert jwt.decode(token, SECRET_KEY, algorithms=["HS256"])["sub"] == "jwt@example.com"
 
 
+def test_me_returns_email_and_role():
+    response = client.get("/api/auth/me", headers=admin_headers())
+    assert response.json() == {"email": "admin@example.com", "role": "admin"}
+
+
+def test_me_requires_login():
+    assert client.get("/api/auth/me").status_code == 401
+
+
 # ---------- roles and creating events ----------
 
 def test_create_event_requires_login():

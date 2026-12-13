@@ -1,4 +1,3 @@
-"""Event ticket booking API."""
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -180,6 +179,11 @@ def login(data: LoginRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=401, detail="Invalid credentials")
     claims = {"sub": user.email, "exp": datetime.now(timezone.utc) + TOKEN_LIFETIME}
     return {"access_token": jwt.encode(claims, SECRET_KEY, algorithm="HS256")}
+
+
+@app.get("/api/auth/me")
+def me(user: User = Depends(current_user)):
+    return {"email": user.email, "role": user.role}
 
 
 # ---------- events ----------
