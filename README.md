@@ -16,6 +16,7 @@ REST API for booking event tickets, built test-first (TDD) with FastAPI.
     .venv\Scripts\activate
     python -m pip install fastapi uvicorn pytest httpx PyJWT "pwdlib[argon2]"
     python -m uvicorn app.main:app --reload
+    Add: "Frontend: cd frontend, npm install, npm run dev, then open http://localhost:5173. Start the backend first."
 
 API docs open at http://127.0.0.1:8000/docs
 
@@ -37,6 +38,7 @@ API docs open at http://127.0.0.1:8000/docs
 - Event dates and a cancellation deadline
 - React frontend [delete this line if you build it]
 - JWT expiry and a secret key from an environment variable
+- Delete the React line. Add: "Frontend has no automated tests. Admin actions are used through /docs (login as admin@example.com / admin123)."
 
 ## My AI Usage
 
@@ -48,5 +50,6 @@ API docs open at http://127.0.0.1:8000/docs
 | Setup | explained errors and solutions | Worte most of the code ran everything and fixed my folder and Git mistakes |
 | Tests | Wrote some test code | Wrote most test code |
 | Code | Wrote some of the routes in `main.py` | Wrote most of the routes in `main.py`, ran, committed and pushed each step, kept red-green commits |
+|Frontend | AI gave sugestions and solved errors in the react page | Worte code for the react page, set up Vite and Tailwind, fixed folder and connection errors, and tested booking and cancelling in the browser|
 
 Chat transcripts are in `prompts/`. Every AI-assisted commit has a `Co-authored-by` trailer.
