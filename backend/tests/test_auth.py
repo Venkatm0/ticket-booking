@@ -158,3 +158,72 @@ def test_cannot_cancel_someone_elses_booking():
     booking_id = book("owner@example.com", event_id, 1).json()["id"]
     response = client.post(f"/api/bookings/{booking_id}/cancel", headers=auth_header("intruder@example.com"))
     assert response.status_code == 403
+
+def admin_headers():
+    create_admin("boss@example.com", "adminpass")
+    return auth_header("boss@example.com", "adminpass")
+
+def test_admin_updates_event():
+    event_id = make_event()
+    response = client.put(f"/api/events/{event_id}", json={**EVENT, "name": "Renamed Night"}, headers=admin_headers())
+    assert response.status_code == 200
+    assert response.json()["name"] == "Renamed Night"
+
+def test_user_cannot_update_event():
+    register("upd@example.com")
+    event_id = make_event()
+    response = client.put(f"/api/events/{event_id}", json=EVENT, headers=auth_header("upd@example.com"))
+    assert response.status_code == 403
+
+def test_update_unknown_event_returns_404():
+    assert client.put("/api/events/9999", json=EVENT, headers=admin_headers()).status_code == 404
+
+def test_admin_deletes_event_without_bookings():
+    event_id = make_event()
+    assert client.delete(f"/api/events/{event_id}", headers=admin_headers()).status_code == 204
+    ids = [e["id"] for e in client.get("/api/events", headers=admin_headers()).json()]
+    assert event_id not in ids
+
+def test_cannot_delete_event_with_bookings():
+    register("del@example.com")
+    event_id = make_event()
+    book("del@example.com", event_id, 1)
+    assert client.delete(f"/api/events/{event_id}", headers=admin_headers()).status_code == 409
+
+def test_user_cannot_delete_event():
+    register("del2@example.com")
+    event_id = make_event()
+    assert client.delete(f"/api/events/{event_id}", headers=auth_header("del2@example.com")).status_code == 403
+
+def test_admin_adds_seats():
+    event_id = make_event(seats=10)
+    response = client.post(f"/api/events/{event_id}/add-seats", json={"seats": 5}, headers=admin_headers())
+    assert response.status_code == 200
+    assert response.json()["seats_available"] == 15
+
+def test_add_seats_rejects_zero():
+    event_id = make_event()
+    assert client.post(f"/api/events/{event_id}/add-seats", json={"seats": 0}, headers=admin_headers()).status_code == 422
+
+def search(email, **params):
+    return client.get("/api/events/search", params=params, headers=auth_header(email))
+
+def test_search_by_name_is_partial_and_case_insensitive():
+    register("s1@example.com")
+    client.post("/api/events", json={**EVENT, "name": "Zebra Jazz Festival"}, headers=admin_headers())
+    names = [e["name"] for e in search("s1@example.com", name="jazz FEST").json()]
+    assert "Zebra Jazz Festival" in names
+
+def test_search_by_max_price():
+    register("s2@example.com")
+    client.post("/api/events", json={**EVENT, "name": "Cheap Show", "price_paise": 100}, headers=admin_headers())
+    results = search("s2@example.com", max_price=500).json()
+    assert any(e["name"] == "Cheap Show" for e in results)
+    assert all(e["price_paise"] <= 500 for e in results)
+
+def test_search_without_match_returns_empty_list():
+    register("s3@example.com")
+    assert search("s3@example.com", name="zzzznomatch").json() == []
+
+def test_search_requires_login():
+    assert client.get("/api/events/search").status_code == 401
