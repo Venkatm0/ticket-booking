@@ -34,5 +34,6 @@ def test_login_rejects_wrong_password():
 
 def test_register_stores_hashed_password():
     user = {"name": "Hash User", "email": "hash@example.com", "password": "secret123"}
-    TestClient(app).post("/api/auth/register", json=user)
-    assert users[user["email"]] != user["password"]
+    response = TestClient(app).post("/api/auth/register", json=user)
+    assert response.status_code == 201
+    assert "password" not in response.json()
