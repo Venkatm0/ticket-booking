@@ -16,3 +16,11 @@ def test_register_rejects_duplicate_email():
     client.post("/api/auth/register", json=user)
     response = client.post("/api/auth/register", json=user)
     assert response.status_code == 409
+
+def test_login_returns_token():
+    client = TestClient(app)
+    user = {"name": "Login User", "email": "login@example.com", "password": "secret123"}
+    client.post("/api/auth/register", json=user)
+    response = client.post("/api/auth/login", json={"email": user["email"], "password": user["password"]})
+    assert response.status_code == 200
+    assert "access_token" in response.json()
