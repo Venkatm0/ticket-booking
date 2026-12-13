@@ -1,4 +1,5 @@
 import threading
+from typing import Optional
 
 import jwt
 from fastapi import Depends, FastAPI, HTTPException
@@ -33,6 +34,9 @@ class EventRequest(BaseModel):
 
 class BookingRequest(BaseModel):
     tickets: StrictInt = Field(ge=1)
+
+class SeatsRequest(BaseModel):
+    seats: StrictInt = Field(ge=1)
 
 def create_admin(email: str, password: str):
     users[email] = {"name": "Admin", "password_hash": password_hash.hash(password), "role": "admin"}
@@ -71,13 +75,57 @@ def login(data: LoginRequest):
 
 @app.post("/api/events", status_code=201)
 def create_event(data: EventRequest, admin=Depends(admin_only)):
-    event_id = len(events) + 1
+    event_id = max(events, default=0) + 1
     events[event_id] = {"id": event_id, **data.model_dump()}
     return events[event_id]
 
 @app.get("/api/events")
 def list_events(user=Depends(current_user)):
     return list(events.values())
+
+@app.get("/api/events/search")
+def search_events(
+    name: Optional[str] = None,
+    venue: Optional[str] = None,
+    min_price: Optional[int] = None,
+    max_price: Optional[int] = None,
+    user=Depends(current_user),
+):
+    results = list(events.values())
+    if name:
+        results = [e for e in results if name.lower() in e["name"].lower()]
+    if venue:
+        results = [e for e in results if venue.lower() in e["venue"].lower()]
+    if min_price is not None:
+        results = [e for e in results if e["price_paise"] >= min_price]
+    if max_price is not None:
+        results = [e for e in results if e["price_paise"] <= max_price]
+    return results
+
+@app.put("/api/events/{event_id}")
+def update_event(event_id: int, data: EventRequest, admin=Depends(admin_only)):
+    with lock:
+        if event_id not in events:
+            raise HTTPException(status_code=404, detail="Event not found")
+        events[event_id] = {"id": event_id, **data.model_dump()}
+        return events[event_id]
+
+@app.delete("/api/events/{event_id}", status_code=204)
+def delete_event(event_id: int, admin=Depends(admin_only)):
+    with lock:
+        if event_id not in events:
+            raise HTTPException(status_code=404, detail="Event not found")
+        if any(b["event_id"] == event_id for b in bookings.values()):
+            raise HTTPException(status_code=409, detail="Event has bookings")
+        del events[event_id]
+
+@app.post("/api/events/{event_id}/add-seats")
+def add_seats(event_id: int, data: SeatsRequest, admin=Depends(admin_only)):
+    with lock:
+        if event_id not in events:
+            raise HTTPException(status_code=404, detail="Event not found")
+        events[event_id]["seats_available"] += data.seats
+        return events[event_id]
 
 @app.post("/api/events/{event_id}/book", status_code=201)
 def book_event(event_id: int, data: BookingRequest, user=Depends(current_user)):
